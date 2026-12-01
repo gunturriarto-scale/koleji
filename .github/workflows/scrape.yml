@@ -18,6 +18,11 @@ on:
         required: false
         default: ''
 
+# Never run two scrapes at the same time (shared with the H+7 workflow)
+concurrency:
+  group: kol-scraper
+  cancel-in-progress: false
+
 jobs:
   scrape:
     runs-on: ubuntu-latest
@@ -62,4 +67,8 @@ jobs:
           SCRAPE_DATE_FROM: ${{ github.event.inputs.date_from }}
           SCRAPE_DATE_TO: ${{ github.event.inputs.date_to }}
           SCRAPE_SHEETS: ${{ github.event.inputs.sheets }}
+          # Regular job: columns I-N, but only J-N for H+7-rule posts (column I belongs to the H+7 job)
+          SCRAPE_MODE: regular
+          H7_RULE_FROM: ${{ vars.H7_RULE_FROM }}
+          H7_RULE_TO: ${{ vars.H7_RULE_TO }}
         run: node dist/index.js --once
