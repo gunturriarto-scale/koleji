@@ -25,7 +25,8 @@ export async function writeLogEntry(
     summary.batchesSucceeded,           // D - Batch sukses
     summary.batchesFailed,              // E - Batch gagal
     summary.resultsWritten,             // F - Row diupdate
-    summary.errors.length > 0 ? summary.errors.join('; ') : 'OK', // G - Error
+    (config.SCRAPE_MODE === 'h7' ? '[H+7 kolom I] ' : '') +
+      (summary.errors.length > 0 ? summary.errors.join('; ') : 'OK'), // G - Error
   ]];
 
   try {
