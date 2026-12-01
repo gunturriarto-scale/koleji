@@ -6,6 +6,7 @@ import { createBatches } from '../apify/batching.js';
 import { runTikTokBatch } from '../apify/client.js';
 import { mapResultsToUpdates } from './mapper.js';
 import { logger } from '../utils/logger.js';
+import { config } from '../config.js';
 
 export interface ScrapeSummary {
   sheetsProcessed: number;
@@ -40,7 +41,16 @@ export async function runScrapeCycle(): Promise<ScrapeSummary> {
     errors: [],
   };
 
-  logger.info('=== Starting KOL Scrape Cycle ===');
+  logger.info(
+    {
+      mode: config.SCRAPE_MODE,
+      h7Rule: `${config.H7_RULE_FROM}..${config.H7_RULE_TO}, H+${config.H7_DAYS}`,
+      dateFrom: config.SCRAPE_DATE_FROM ?? 'last 30 days',
+      dateTo: config.SCRAPE_DATE_TO ?? 'today',
+      sheets: config.SCRAPE_SHEETS || 'all',
+    },
+    '=== Starting KOL Scrape Cycle ==='
+  );
 
   try {
     // Step 1: Initialize Google Sheets
