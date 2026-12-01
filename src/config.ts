@@ -26,6 +26,40 @@ const envSchema = z.object({
   // Optional: only scrape these tabs (comma-separated, e.g. "[TT] Mattedorable").
   // Empty = all 14 [TT]/[YC] tabs (normal scheduled behaviour).
   SCRAPE_SHEETS: z.string().optional().default(''),
+  // Which job this run is:
+  //   regular = the normal 3-day schedule (columns I-N; only J-N for H+7-rule posts)
+  //   h7      = the daily H+7 job (column I only, written once on the H+7 day)
+  SCRAPE_MODE: z
+    .enum(['regular', 'h7'])
+    .optional()
+    .or(z.literal('').transform(() => undefined))
+    .transform((v) => v ?? 'regular'),
+  // Posts whose Date Posting (column O) falls in this range follow the H+7 rule for column I.
+  // Set as GitHub repository variables; empty = the defaults below (December 2026).
+  H7_RULE_FROM: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'H7_RULE_FROM must be YYYY-MM-DD')
+    .optional()
+    .or(z.literal('').transform(() => undefined))
+    .transform((v) => v ?? '2026-12-01'),
+  H7_RULE_TO: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'H7_RULE_TO must be YYYY-MM-DD')
+    .optional()
+    .or(z.literal('').transform(() => undefined))
+    .transform((v) => v ?? '2026-12-31'),
+  // Column I is written on Date Posting + this many days (H+7 = 7).
+  H7_DAYS: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim() !== '' ? Number(v) : 7))
+    .pipe(z.number().int().min(0).max(60)),
+  // Test only: pretend today is this date (YYYY-MM-DD, WIB). Never set in workflows.
+  SCRAPE_TODAY: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'SCRAPE_TODAY must be YYYY-MM-DD')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
 });
 
 export type Config = z.infer<typeof envSchema>;
