@@ -1,11 +1,13 @@
 import { sheets_v4 } from 'googleapis';
 import { config, getTargetSheetNames } from '../config.js';
 import { logger } from '../utils/logger.js';
+import { isH7RulePost, isH7Day, todayWIB } from '../scraper/rules.js';
 
 export interface SheetLink {
   sheetName: string;
   rowNumber: number; // 1-based (row 1 = header)
   url: string;
+  postDate: Date; // column O (Date Posting), local midnight
 }
 
 export interface SheetRow {
@@ -125,6 +127,8 @@ async function readSheetLinks(sheets: sheets_v4.Sheets, sheetName: string): Prom
 
     const links: SheetLink[] = [];
     const { from: cutoffDate, to: endDate } = getDateWindow();
+    const isH7Mode = config.SCRAPE_MODE === 'h7';
+    const today = todayWIB();
     let skippedByDate = 0;
     let skippedEmptyLink = 0;
 
@@ -153,7 +157,13 @@ async function readSheetLinks(sheets: sheets_v4.Sheets, sheetName: string): Prom
           skippedByDate++;
           continue;
         }
-        if (postDate < cutoffDate || (endDate && postDate > endDate)) {
+        if (isH7Mode) {
+          // H+7 job: only H+7-rule posts (e.g. December) whose H+7 day is today
+          if (!isH7RulePost(postDate) || !isH7Day(postDate, today)) {
+            skippedByDate++;
+            continue;
+          }
+        } else if (postDate < cutoffDate || (endDate && postDate > endDate)) {
           skippedByDate++;
           continue;
         }
@@ -163,7 +173,7 @@ async function readSheetLinks(sheets: sheets_v4.Sheets, sheetName: string): Prom
         continue;
       }
 
-      links.push({ sheetName, rowNumber, url });
+      links.push({ sheetName, rowNumber, url, postDate });
     }
 
     logger.debug({
