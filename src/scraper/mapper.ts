@@ -2,6 +2,8 @@ import { SheetLink } from '../sheets/reader.js';
 import { SheetUpdates } from '../sheets/writer.js';
 import { ApifyTikTokResult } from '../apify/client.js';
 import { logger } from '../utils/logger.js';
+import { config } from '../config.js';
+import { isH7RulePost } from './rules.js';
 
 /**
  * Map Apify scrape results back to sheet updates.
@@ -38,8 +40,10 @@ export function mapResultsToUpdates(
     if (!result) {
       unmatchedCount++;
       logger.warn({ url: link.url, sheet: link.sheetName, row: link.rowNumber }, 'No match found for URL');
-      // Still write row but with 0 values
-      writeToUpdate(updates, link.sheetName, link.rowNumber, {
+      // H+7 job: never overwrite column I with 0 when the scrape missed the post
+      if (config.SCRAPE_MODE === 'h7') continue;
+      // Regular job: still write row but with 0 values
+      writeToUpdate(updates, link, {
         playCount: 0,
         diggCount: 0,
         shareCount: 0,
@@ -50,7 +54,7 @@ export function mapResultsToUpdates(
     }
 
     matchedCount++;
-    writeToUpdate(updates, link.sheetName, link.rowNumber, result);
+    writeToUpdate(updates, link, result);
   }
 
   logger.info({ matchedCount, unmatchedCount }, 'Mapped Apify results to sheet updates');
@@ -59,16 +63,40 @@ export function mapResultsToUpdates(
 
 function writeToUpdate(
   updates: SheetUpdates,
-  sheetName: string,
-  rowNumber: number,
+  link: SheetLink,
   result: { playCount: number; diggCount: number; shareCount: number; commentCount: number; collectCount: number }
 ): void {
+  const { sheetName, rowNumber } = link;
   if (!updates[sheetName]) {
     updates[sheetName] = [];
   }
 
+  // H+7 job: column I (Impression) only
+  if (config.SCRAPE_MODE === 'h7') {
+    updates[sheetName].push({ rowNumber, startColumn: 'I', values: [result.playCount] });
+    return;
+  }
+
+  // Regular job, H+7-rule post (e.g. December): J..N only, column I is owned by the H+7 job
+  if (isH7RulePost(link.postDate)) {
+    updates[sheetName].push({
+      rowNumber,
+      startColumn: 'J',
+      values: [
+        result.playCount,    // J - View
+        result.diggCount,    // K - Likes
+        result.shareCount,   // L - Share
+        result.commentCount, // M - Comment
+        result.collectCount, // N - Save
+      ],
+    });
+    return;
+  }
+
+  // Regular job, other posts: I..N as before
   updates[sheetName].push({
     rowNumber,
+    startColumn: 'I',
     values: [
       result.playCount,    // I - Impression
       result.playCount,    // J - View (same)
