@@ -1,7 +1,7 @@
 import { sheets_v4 } from 'googleapis';
 import { config, getTargetSheetNames } from '../config.js';
 import { logger } from '../utils/logger.js';
-import { isH7RulePost, isH7Day, todayWIB } from '../scraper/rules.js';
+import { isH7RulePost, isH7Due, daysSincePost, todayWIB } from '../scraper/rules.js';
 
 export interface SheetLink {
   sheetName: string;
@@ -131,6 +131,7 @@ async function readSheetLinks(sheets: sheets_v4.Sheets, sheetName: string): Prom
     const today = todayWIB();
     let skippedByDate = 0;
     let skippedEmptyLink = 0;
+    let h7CatchUp = 0;
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
@@ -158,11 +159,14 @@ async function readSheetLinks(sheets: sheets_v4.Sheets, sheetName: string): Prom
           continue;
         }
         if (isH7Mode) {
-          // H+7 job: only H+7-rule posts (e.g. December) whose H+7 day is today
-          if (!isH7RulePost(postDate) || !isH7Day(postDate, today)) {
+          // H+7 job: H+7-rule posts (e.g. December) on their H+7 day,
+          // or up to H+10 if the H+7 run was missed and column I (index 8) is still empty
+          const columnIEmpty = (row[8] !== undefined ? String(row[8]) : '').trim() === '';
+          if (!isH7RulePost(postDate) || !isH7Due(postDate, today, columnIEmpty)) {
             skippedByDate++;
             continue;
           }
+          if (daysSincePost(postDate, today) > config.H7_DAYS) h7CatchUp++;
         } else if (postDate < cutoffDate || (endDate && postDate > endDate)) {
           skippedByDate++;
           continue;
@@ -174,6 +178,10 @@ async function readSheetLinks(sheets: sheets_v4.Sheets, sheetName: string): Prom
       }
 
       links.push({ sheetName, rowNumber, url, postDate });
+    }
+
+    if (h7CatchUp > 0) {
+      logger.info({ sheetName, h7CatchUp }, 'H+7 catch-up: column I still empty after H+7, writing now');
     }
 
     logger.debug({
