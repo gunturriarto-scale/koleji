@@ -54,6 +54,13 @@ const envSchema = z.object({
     .optional()
     .transform((v) => (v && v.trim() !== '' ? Number(v) : 7))
     .pipe(z.number().int().min(0).max(60)),
+  // Catch-up: if the H+7 run was missed, column I may still be written up to this many
+  // days later (3 -> until H+10), but only while column I is still empty.
+  H7_CATCHUP_DAYS: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim() !== '' ? Number(v) : 3))
+    .pipe(z.number().int().min(0).max(30)),
   // Test only: pretend today is this date (YYYY-MM-DD, WIB). Never set in workflows.
   SCRAPE_TODAY: z
     .string()
