@@ -42,6 +42,8 @@ export function mapResultsToUpdates(
       logger.warn({ url: link.url, sheet: link.sheetName, row: link.rowNumber }, 'No match found for URL');
       // H+7 job: never overwrite column I with 0 when the scrape missed the post
       if (config.SCRAPE_MODE === 'h7') continue;
+      // UGC sheet: never overwrite existing numbers with 0 when the scrape missed the post
+      if (link.metricColumns) continue;
       // Regular job: still write row but with 0 values
       writeToUpdate(updates, link, {
         playCount: 0,
@@ -69,6 +71,23 @@ function writeToUpdate(
   const { sheetName, rowNumber } = link;
   if (!updates[sheetName]) {
     updates[sheetName] = [];
+  }
+
+  // UGC sheet: H..L, each metric in the column its header names (order differs per tab)
+  if (link.metricColumns) {
+    const byColumn: Record<string, number> = {
+      [link.metricColumns.view]: result.playCount,
+      [link.metricColumns.likes]: result.diggCount,
+      [link.metricColumns.comment]: result.commentCount,
+      [link.metricColumns.share]: result.shareCount,
+      [link.metricColumns.save]: result.collectCount,
+    };
+    updates[sheetName].push({
+      rowNumber,
+      startColumn: 'H',
+      values: ['H', 'I', 'J', 'K', 'L'].map((col) => byColumn[col]),
+    });
+    return;
   }
 
   // H+7 job: column I (Impression) only
