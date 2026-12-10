@@ -4,8 +4,8 @@ import { logger } from '../utils/logger.js';
 
 export interface CellUpdate {
   rowNumber: number;
-  /** First column written: 'I' (I..N or I only) or 'J' (J..N, column I left untouched). */
-  startColumn: 'I' | 'J';
+  /** First column written. KOL: 'I' (I..N or I only) or 'J' (J..N). UGC: 'H' (H..L). */
+  startColumn: 'H' | 'I' | 'J';
   values: (string | number)[];
 }
 
@@ -40,9 +40,12 @@ export async function writeResults(
 
     const requests = cells.map((cell) => {
       const endColumn = columnLetter(cell.startColumn, cell.values.length - 1);
-      // Never write past column N: column O (Date Posting) is manual
-      if (endColumn > 'N') {
-        throw new Error(`Refusing to write past column N (${sheetName} row ${cell.rowNumber})`);
+      // KOL: only I..N (O = Date Posting). UGC: only H..L (F = link, G = Impression, M = Date Posting)
+      const [first, last] = config.SHEET_PROFILE === 'ugc' ? ['H', 'L'] : ['I', 'N'];
+      if (cell.startColumn < first || endColumn > last) {
+        throw new Error(
+          `Refusing to write ${cell.startColumn}..${endColumn} outside ${first}..${last} (${sheetName} row ${cell.rowNumber})`
+        );
       }
       return {
         range: `${sheetName}!${cell.startColumn}${cell.rowNumber}:${endColumn}${cell.rowNumber}`,
