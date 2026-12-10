@@ -43,6 +43,7 @@ export async function runScrapeCycle(): Promise<ScrapeSummary> {
 
   logger.info(
     {
+      profile: config.SHEET_PROFILE,
       mode: config.SCRAPE_MODE,
       h7Rule: `${config.H7_RULE_FROM}..${config.H7_RULE_TO}, H+${config.H7_DAYS}`,
       dateFrom: config.SCRAPE_DATE_FROM ?? 'last 30 days',
