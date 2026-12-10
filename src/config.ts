@@ -61,6 +61,16 @@ const envSchema = z.object({
     .optional()
     .transform((v) => (v && v.trim() !== '' ? Number(v) : 3))
     .pipe(z.number().int().min(0).max(30)),
+  // Which spreadsheet layout this run reads/writes:
+  //   kol = KOL mastersheet (link H, date O, writes I-N, H+7 rules)
+  //   ugc = UGC mastersheet (link F, date M, writes H-L by header name, no H+7 rule)
+  SHEET_PROFILE: z
+    .enum(['kol', 'ugc'])
+    .optional()
+    .or(z.literal('').transform(() => undefined))
+    .transform((v) => v ?? 'kol'),
+  // UGC: tabs to scrape (comma-separated). Empty = the default TikTok tabs below.
+  UGC_TABS: z.string().optional().default(''),
   // Test only: pretend today is this date (YYYY-MM-DD, WIB). Never set in workflows.
   SCRAPE_TODAY: z
     .string()
@@ -85,12 +95,27 @@ export const CATEGORIES = [
 
 export const PLATFORMS_TO_SCRAPE = ['TT', 'YC'] as const;
 
+export const DEFAULT_UGC_TABS = [
+  '[TT] Skincare',
+  '[TT] Next Level',
+  '[TT] Mattedorable',
+  '[TT] Bodycare',
+  '[TT] NCO',
+  '[TT] FYNE',
+  '[TT] EOMMA',
+];
+
 export function getTargetSheetNames(): string[] {
   const only = config.SCRAPE_SHEETS.split(',').map((x) => x.trim()).filter(Boolean);
   const sheets: string[] = [];
-  for (const cat of CATEGORIES) {
-    for (const plat of PLATFORMS_TO_SCRAPE) {
-      sheets.push(`[${plat}] ${cat}`);
+  if (config.SHEET_PROFILE === 'ugc') {
+    const custom = config.UGC_TABS.split(',').map((x) => x.trim()).filter(Boolean);
+    sheets.push(...(custom.length > 0 ? custom : DEFAULT_UGC_TABS));
+  } else {
+    for (const cat of CATEGORIES) {
+      for (const plat of PLATFORMS_TO_SCRAPE) {
+        sheets.push(`[${plat}] ${cat}`);
+      }
     }
   }
   if (only.length === 0) return sheets;
