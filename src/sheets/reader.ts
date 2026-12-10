@@ -1,6 +1,7 @@
 import { sheets_v4 } from 'googleapis';
 import { config, getTargetSheetNames } from '../config.js';
 import { logger } from '../utils/logger.js';
+import { readUgcSheetLinks } from './ugc-reader.js';
 import { isH7RulePost, isH7Due, daysSincePost, todayWIB } from '../scraper/rules.js';
 
 export interface SheetLink {
@@ -8,6 +9,16 @@ export interface SheetLink {
   rowNumber: number; // 1-based (row 1 = header)
   url: string;
   postDate: Date; // column O (Date Posting), local midnight
+  /** UGC sheet only: column letter of each metric, found from the header row. */
+  metricColumns?: MetricColumns;
+}
+
+export interface MetricColumns {
+  view: string;
+  likes: string;
+  comment: string;
+  share: string;
+  save: string;
 }
 
 export interface SheetRow {
@@ -18,9 +29,13 @@ export interface SheetRow {
 export async function readAllLinks(sheets: sheets_v4.Sheets): Promise<SheetLink[]> {
   const targetSheets = getTargetSheetNames();
   const allLinks: SheetLink[] = [];
+  const isUgc = config.SHEET_PROFILE === 'ugc';
+  if (isUgc && config.SCRAPE_MODE === 'h7') {
+    throw new Error('The H+7 job is for the KOL sheet only (SHEET_PROFILE=ugc cannot use SCRAPE_MODE=h7)');
+  }
 
   for (const sheetName of targetSheets) {
-    const links = await readSheetLinks(sheets, sheetName);
+    const links = isUgc ? await readUgcSheetLinks(sheets, sheetName) : await readSheetLinks(sheets, sheetName);
     allLinks.push(...links);
   }
 
