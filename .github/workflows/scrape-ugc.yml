@@ -1,0 +1,78 @@
+name: UGC Scraper
+
+# UGC_Mastersheet: same 3-day schedule as KOL Scraper, last 30 days of Date Posting.
+# Reads Link Post (F) + Date Posting (M) and writes View/Likes/Comment/Share/Save (H-L),
+# matched by the header names in row 1. Impression (G) is not touched. No H+7 rule.
+
+on:
+  schedule:
+    - cron: '13 16 */3 * *'  # 23:13 WIB setiap 3 hari (hari yang sama dengan KOL Scraper)
+  workflow_dispatch:
+    inputs:
+      date_from:
+        description: 'Manual run only: Date Posting from (YYYY-MM-DD). Leave empty for the normal last-30-days run.'
+        required: false
+        default: ''
+      date_to:
+        description: 'Manual run only: Date Posting to (YYYY-MM-DD, inclusive). Leave empty = today.'
+        required: false
+        default: ''
+      sheets:
+        description: 'Manual run only: tab(s) to scrape, comma-separated, e.g. [TT] Skincare. Leave empty = all UGC TikTok tabs.'
+        required: false
+        default: ''
+
+# Own queue: runs next to the KOL jobs (different sheet), never two UGC runs at once
+concurrency:
+  group: ugc-scraper
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Debug — cek secrets
+        env:
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID_UGC }}
+          APIFY_API_TOKEN: ${{ secrets.APIFY_API_TOKEN }}
+          GOOGLE_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          echo "SPREADSHEET_ID length: ${#SPREADSHEET_ID}"
+          echo "APIFY_API_TOKEN length: ${#APIFY_API_TOKEN}"
+          echo "GOOGLE_SERVICE_ACCOUNT_JSON length: ${#GOOGLE_KEY}"
+          if [ -z "$SPREADSHEET_ID" ]; then echo "❌ SPREADSHEET_ID_UGC KOSONG"; else echo "✅ SPREADSHEET_ID_UGC OK"; fi
+          if [ -z "$APIFY_API_TOKEN" ]; then echo "❌ APIFY_API_TOKEN KOSONG"; else echo "✅ APIFY_API_TOKEN OK"; fi
+          if [ -z "$GOOGLE_KEY" ]; then echo "❌ GOOGLE_SERVICE_ACCOUNT_JSON KOSONG"; else echo "✅ GOOGLE_SERVICE_ACCOUNT_JSON OK"; fi
+
+      - name: Setup Google Service Account
+        run: |
+          mkdir -p keys
+          echo '${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}' > keys/service-account.json
+
+      - name: Run scraper
+        env:
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID_UGC }}
+          APIFY_API_TOKEN: ${{ secrets.APIFY_API_TOKEN }}
+          GOOGLE_SERVICE_ACCOUNT_PATH: ./keys/service-account.json
+          BATCH_SIZE: 400
+          # Empty on scheduled runs -> normal last-30-days behaviour
+          SCRAPE_DATE_FROM: ${{ github.event.inputs.date_from }}
+          SCRAPE_DATE_TO: ${{ github.event.inputs.date_to }}
+          SCRAPE_SHEETS: ${{ github.event.inputs.sheets }}
+          # UGC sheet layout: columns found by header name, writes H-L only
+          SHEET_PROFILE: ugc
+          SCRAPE_MODE: regular
+          UGC_TABS: ${{ vars.UGC_TABS }}
+        run: node dist/index.js --once
